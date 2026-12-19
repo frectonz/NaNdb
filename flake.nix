@@ -45,7 +45,10 @@
         in
         {
           default = pkgs.mkShell {
-            packages = [];
+            packages = [
+              helix
+              pkgs.zig
+            ];
           };
         }
       );
@@ -65,4 +68,3 @@
       );
     };
 }
-
