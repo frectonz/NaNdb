@@ -21,6 +21,7 @@ fn failure(comptime fmt: []const u8, args: anytype) noreturn {
 const Command = union(enum) {
     get: u32,
     set: struct { key: u32, value: Str },
+    delete: u32,
 
     pub fn debug(self: Command) void {
         switch (self) {
@@ -30,15 +31,20 @@ const Command = union(enum) {
             .set => |data| {
                 printLn("set({d}, {s})", data);
             },
+            .delete => |key| {
+                printLn("delete({d})", .{key});
+            },
         }
     }
 };
 
 pub fn main(init: std.process.Init) !void {
-    // const arena = init.arena.allocator();
-
     var args = init.minimal.args.iterate();
+    const cmd = parseCmd(&args);
+    cmd.debug();
+}
 
+fn parseCmd(args: *std.process.Args.Iterator) Command {
     const program = args.next();
     std.debug.assert(program != null);
 
@@ -46,15 +52,15 @@ pub fn main(init: std.process.Init) !void {
         failure("No command specified.", .{});
     };
 
-    const command = if (strEq(cmd, "get"))
-        parseGet(&args)
+    return if (strEq(cmd, "get"))
+        parseGet(args)
     else if (strEq(cmd, "set"))
-        parseSet(&args)
+        parseSet(args)
+    else if (strEq(cmd, "delete"))
+        parseDelete(args)
     else {
         failure("Unknown command: {s}", .{cmd});
     };
-
-    command.debug();
 }
 
 fn parseKey(args: *std.process.Args.Iterator) u32 {
@@ -71,6 +77,10 @@ fn parseKey(args: *std.process.Args.Iterator) u32 {
 
 fn parseGet(args: *std.process.Args.Iterator) Command {
     return Command{ .get = parseKey(args) };
+}
+
+fn parseDelete(args: *std.process.Args.Iterator) Command {
+    return Command{ .delete = parseKey(args) };
 }
 
 fn parseSet(args: *std.process.Args.Iterator) Command {
