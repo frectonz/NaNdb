@@ -4,6 +4,7 @@ const Io = std.Io;
 const NaNdb = @import("NaNdb");
 
 const Str = []const u8;
+const Db = std.AutoHashMap(u32, Str);
 
 fn strEq(a: Str, b: Str) bool {
     return std.mem.eql(u8, a, b);
@@ -36,12 +37,42 @@ const Command = union(enum) {
             },
         }
     }
+
+    pub fn execute(self: Command, db: *Db) void {
+        switch (self) {
+            .get => |key| {
+                if (db.get(key)) |value| {
+                    printLn("{s}", .{value});
+                } else {
+                    printLn("No value found at `{d}`", .{key});
+                }
+            },
+            .set => |data| {
+                db.put(data.key, data.value) catch {
+                    printLn("Failed to set `{d}`", .{data.key});
+                };
+            },
+            .delete => |key| {
+                if (db.remove(key)) {
+                    printLn("Removed `{d}`", .{key});
+                } else {
+                    printLn("Failed to remove `{d}`", .{key});
+                }
+            },
+        }
+    }
 };
 
 pub fn main(init: std.process.Init) !void {
     var args = init.minimal.args.iterate();
     const cmd = parseCmd(&args);
+
+    const gpa = init.gpa;
+    var db = Db.init(gpa);
+    defer db.deinit();
+
     cmd.debug();
+    cmd.execute(&db);
 }
 
 fn parseCmd(args: *std.process.Args.Iterator) Command {
