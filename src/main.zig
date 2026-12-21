@@ -63,16 +63,62 @@ const Command = union(enum) {
     }
 };
 
-pub fn main(init: std.process.Init) !void {
+pub fn load(gpa: std.mem.Allocator, io: std.Io, db: *Db) !Str {
+    const file = std.Io.Dir.cwd().readFileAlloc(io, "db.txt", gpa, .limited(1024)) catch |err|
+        switch (err) {
+            error.FileNotFound => return "",
+            else => return err,
+        };
+    errdefer gpa.free(file);
+
+    const data = std.mem.trim(u8, file, " \t\r\n");
+
+    var lines = std.mem.splitScalar(u8, data, '\n');
+    while (lines.next()) |line| {
+        const trimmed = std.mem.trim(u8, line, " \t\r\n");
+        var segments = std.mem.splitSequence(u8, trimmed, ": ");
+
+        const key = segments.next() orelse {
+            printLn("Expected a key", .{});
+            return error.MissingKey;
+        };
+
+        const keyInt = std.fmt.parseInt(u32, key, 10) catch |err| {
+            printLn("Expected a u32 key", .{});
+            return err;
+        };
+
+        const value = segments.next() orelse {
+            printLn("Expected a value", .{});
+            return error.MissingValue;
+        };
+
+        db.put(keyInt, value) catch |err| {
+            printLn("Failed to add ({d}, {s})", .{ keyInt, value });
+            return err;
+        };
+    }
+
+    return file;
+}
+
+pub fn main(init: std.process.Init) u8 {
     var args = init.minimal.args.iterate();
     const cmd = parseCmd(&args);
 
     const gpa = init.gpa;
+    const io = init.io;
+
     var db = Db.init(gpa);
     defer db.deinit();
 
+    const file = load(gpa, io, &db) catch return 1;
+    defer gpa.free(file);
+
     cmd.debug();
     cmd.execute(&db);
+
+    return 0;
 }
 
 fn parseCmd(args: *std.process.Args.Iterator) Command {
