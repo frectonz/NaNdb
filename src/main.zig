@@ -68,6 +68,10 @@ pub fn load(gpa: std.mem.Allocator, io: std.Io, db: *Db) !Str {
 
     const data = std.mem.trim(u8, file, " \t\r\n");
 
+    if (data.len == 0) {
+        return file;
+    }
+
     var lines = std.mem.splitScalar(u8, data, '\n');
     while (lines.next()) |line| {
         const trimmed = std.mem.trim(u8, line, " \t\r\n");
@@ -97,6 +101,29 @@ pub fn load(gpa: std.mem.Allocator, io: std.Io, db: *Db) !Str {
     return file;
 }
 
+pub fn flush(io: std.Io, db: *Db) !void {
+    const file = std.Io.Dir.cwd().createFile(io, "db.txt", .{}) catch |err| {
+        printLn("Failed to create db.txt", .{});
+        return err;
+    };
+    defer file.close(io);
+
+    var buffer: [4096]u8 = undefined;
+    var writer = file.writer(io, &buffer);
+    const w = &writer.interface;
+
+    var it = db.iterator();
+
+    while (it.next()) |entry| {
+        const key = entry.key_ptr.*;
+        const value = entry.value_ptr.*;
+
+        try w.print("{d:0>10}: {s}\n", .{ key, value });
+    }
+
+    try w.flush();
+}
+
 pub fn main(init: std.process.Init) u8 {
     var args = init.minimal.args.iterate();
     const cmd = parseCmd(&args) catch return 1;
@@ -112,6 +139,8 @@ pub fn main(init: std.process.Init) u8 {
 
     cmd.debug();
     cmd.execute(&db);
+
+    flush(io, &db) catch return 1;
 
     return 0;
 }
