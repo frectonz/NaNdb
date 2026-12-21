@@ -14,11 +14,6 @@ fn printLn(comptime fmt: []const u8, args: anytype) void {
     std.debug.print(fmt ++ "\n", args);
 }
 
-fn failure(comptime fmt: []const u8, args: anytype) noreturn {
-    std.debug.print(fmt ++ "\n", args);
-    std.process.exit(1);
-}
-
 const Command = union(enum) {
     get: u32,
     set: struct { key: u32, value: Str },
@@ -104,7 +99,7 @@ pub fn load(gpa: std.mem.Allocator, io: std.Io, db: *Db) !Str {
 
 pub fn main(init: std.process.Init) u8 {
     var args = init.minimal.args.iterate();
-    const cmd = parseCmd(&args);
+    const cmd = parseCmd(&args) catch return 1;
 
     const gpa = init.gpa;
     const io = init.io;
@@ -121,50 +116,55 @@ pub fn main(init: std.process.Init) u8 {
     return 0;
 }
 
-fn parseCmd(args: *std.process.Args.Iterator) Command {
+fn parseCmd(args: *std.process.Args.Iterator) !Command {
     const program = args.next();
     std.debug.assert(program != null);
 
     const cmd = args.next() orelse {
-        failure("No command specified.", .{});
+        printLn("No command specified.", .{});
+        return error.NoCommand;
     };
 
     return if (strEq(cmd, "get"))
-        parseGet(args)
+        try parseGet(args)
     else if (strEq(cmd, "set"))
-        parseSet(args)
+        try parseSet(args)
     else if (strEq(cmd, "delete"))
-        parseDelete(args)
+        try parseDelete(args)
     else {
-        failure("Unknown command: {s}", .{cmd});
+        printLn("Unknown command: {s}", .{cmd});
+        return error.UnknownCommand;
     };
 }
 
-fn parseKey(args: *std.process.Args.Iterator) u32 {
+fn parseKey(args: *std.process.Args.Iterator) !u32 {
     const key = args.next() orelse {
-        failure("Expected a key.", .{});
+        printLn("Expected a key.", .{});
+        return error.MissingKey;
     };
 
-    const keyInt = std.fmt.parseInt(u32, key, 10) catch {
-        failure("Expected a u32 key.", .{});
+    const keyInt = std.fmt.parseInt(u32, key, 10) catch |err| {
+        printLn("Expected a u32 key.", .{});
+        return err;
     };
 
     return keyInt;
 }
 
-fn parseGet(args: *std.process.Args.Iterator) Command {
-    return Command{ .get = parseKey(args) };
+fn parseGet(args: *std.process.Args.Iterator) !Command {
+    return Command{ .get = try parseKey(args) };
 }
 
-fn parseDelete(args: *std.process.Args.Iterator) Command {
-    return Command{ .delete = parseKey(args) };
+fn parseDelete(args: *std.process.Args.Iterator) !Command {
+    return Command{ .delete = try parseKey(args) };
 }
 
-fn parseSet(args: *std.process.Args.Iterator) Command {
-    const key = parseKey(args);
+fn parseSet(args: *std.process.Args.Iterator) !Command {
+    const key = try parseKey(args);
 
     const value = args.next() orelse {
-        failure("Expected a value.", .{});
+        printLn("Expected a value.", .{});
+        return error.MissingValue;
     };
 
     return Command{ .set = .{ .key = key, .value = value } };
